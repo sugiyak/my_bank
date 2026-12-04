@@ -1,11 +1,11 @@
 # MyBank
 
-MyBank is a mock bank app: a three-layer app with a React frontend, a REST API and a MongoDB Atlas database.
-It started as the capstone project for MIT's professional certificate in full-stack development.
+MyBank is a mock bank app: a three-layer app with a React frontend, a REST API and a database, running serverless on AWS.
+It started as a MERN-stack capstone project for MIT's professional certificate in full-stack development, and was later moved to AWS Lambda and DynamoDB.
 
 ## Features
 * Create an account, log in and log out (Firebase Authentication)
-* Deposit and withdraw, with server-side checks (no overdrafts, valid amounts only)
+* Deposit and withdraw, with server-side checks (no overdrafts, valid amounts only, safe against simultaneous requests)
 * Staff accounts can see a list of all accounts, with emails partly hidden
 * Responsive design
 
@@ -14,20 +14,21 @@ It started as the capstone project for MIT's professional certificate in full-st
 ```
 Browser ── CloudFront ── S3 (React build)
    │
-   └── API Gateway (HTTP API) ── Lambda (Express) ── MongoDB Atlas
+   └── API Gateway (HTTP API) ── Lambda (Express) ── DynamoDB
               ▲
    Firebase ID token on every request, verified by the API
 ```
 
 * `bank_app/`: React frontend (Create React App, React Bootstrap)
 * `bank_app_api/`: Express API, run on AWS Lambda through `serverless-http`
-* `template.yaml`: AWS SAM template for the whole stack
+* `template.yaml`: AWS SAM template for the whole stack (table, API, website)
 * `deploy.sh`: builds and deploys everything
 
 ## Security
 Version 2 fixed the problems of the first version:
 * Every API route verifies the Firebase ID token, and each user can only read and change their own account.
-* Passwords are handled only by Firebase. They are never sent to the API or stored in MongoDB.
+* Passwords are handled only by Firebase. They are never sent to the API or stored in the database.
+* The API reaches DynamoDB through its IAM role, limited to its own table, so there is no database password to leak.
 * Data is sent in JSON request bodies, not in URLs.
 * The staff-only account list is checked on the server, and it never includes passwords or full emails.
 * CORS only allows the app's own website, and API Gateway rate-limits requests.
@@ -45,7 +46,7 @@ All routes need an `Authorization: Bearer <Firebase ID token>` header.
 
 ## Run locally
 
-API (needs `bank_app_api/.env` with `MONGO_ATLAS_URI` and `FIREBASE_PROJECT_ID`):
+API (needs `bank_app_api/.env` with `FIREBASE_PROJECT_ID` and `TABLE_NAME`, and AWS credentials for that table; or set `DYNAMODB_ENDPOINT` to use a local emulator):
 
 ```bash
 cd bank_app_api && npm install && npm start
@@ -57,7 +58,7 @@ Frontend (needs `bank_app/.env` with the `REACT_APP_*` Firebase values and `REAC
 cd bank_app && npm install && npm run dev
 ```
 
-Tests (in-memory MongoDB, no accounts needed):
+Tests (local DynamoDB emulator, no accounts needed):
 
 ```bash
 cd bank_app_api && npm test
@@ -66,8 +67,9 @@ cd bank_app_api && npm test
 ## Deploy to AWS
 
 1. Install the [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html) and the [AWS SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html), and sign in (`aws configure sso` or `aws login`).
-2. In MongoDB Atlas, allow connections from anywhere (Network Access → `0.0.0.0/0`), because Lambda has no fixed IP address.
-3. Copy `.env.deploy.example` to `.env.deploy` and fill it in.
-4. Run `./deploy.sh`. It prints the website URL when it's done.
+2. Copy `.env.deploy.example` to `.env.deploy` and fill in the Firebase web app values.
+3. Run `./deploy.sh`. It creates the DynamoDB table, the API and the website, and prints the website URL.
+
+To remove everything later: empty the site bucket, then `sam delete --stack-name mybank`.
 
 The first deploy takes about 5–10 minutes, mostly for CloudFront.

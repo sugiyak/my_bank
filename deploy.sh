@@ -25,7 +25,7 @@ sam deploy \
   --capabilities CAPABILITY_IAM \
   --no-confirm-changeset \
   --no-fail-on-empty-changeset \
-  --parameter-overrides "MongoUri=${MONGO_ATLAS_URI}" "FirebaseProjectId=${REACT_APP_projectId}"
+  --parameter-overrides "FirebaseProjectId=${REACT_APP_projectId}"
 
 output() {
   aws cloudformation describe-stacks --stack-name "$STACK" --region "$REGION" \

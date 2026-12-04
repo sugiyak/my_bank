@@ -1,17 +1,27 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
-Description: MyBank - Express API on AWS Lambda + React frontend on S3/CloudFront
+Description: MyBank - Express API on AWS Lambda + DynamoDB, React frontend on S3/CloudFront
 
 Parameters:
-  MongoUri:
-    Type: String
-    NoEcho: true
-    Description: MongoDB Atlas connection string
   FirebaseProjectId:
     Type: String
     Description: Firebase project id (used to verify sign-in tokens)
 
 Resources:
+  # ---------- Database: one DynamoDB table, keyed by email ----------
+  UsersTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: email
+          AttributeType: S
+      KeySchema:
+        - AttributeName: email
+          KeyType: HASH
+      SSESpecification:
+        SSEEnabled: true
+
   # ---------- API: API Gateway (HTTP API) -> Lambda (Express) ----------
   HttpApi:
     Type: AWS::Serverless::HttpApi
@@ -32,9 +42,12 @@ Resources:
       Environment:
         Variables:
           NODE_ENV: production
-          MONGO_ATLAS_URI: !Ref MongoUri
+          TABLE_NAME: !Ref UsersTable
           FIREBASE_PROJECT_ID: !Ref FirebaseProjectId
           ALLOWED_ORIGINS: !Sub https://${Distribution.DomainName}
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref UsersTable
       Events:
         Api:
           Type: HttpApi
@@ -104,6 +117,8 @@ Resources:
                 AWS:SourceArn: !Sub arn:aws:cloudfront::${AWS::AccountId}:distribution/${Distribution}
 
 Outputs:
+  UsersTableName:
+    Value: !Ref UsersTable
   SiteUrl:
     Description: The MyBank website
     Value: !Sub https://${Distribution.DomainName}

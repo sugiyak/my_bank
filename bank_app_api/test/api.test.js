@@ -1,11 +1,13 @@
-// Runs the API against an in-memory MongoDB with a fake token checker.
-// `npm test`
+// Runs the API against a local DynamoDB emulator (Dynalite) with a fake token checker.
+// `npm test` - no AWS account needed.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { MongoMemoryServer } = require('mongodb-memory-server');
-const mongoose = require('mongoose');
+const dynalite = require('dynalite');
+const { DynamoDBClient, CreateTableCommand, GetItemCommand } = require('@aws-sdk/client-dynamodb');
 const { createApp, maskEmail } = require('../app');
-const { connect } = require('../db');
+const { createStore } = require('../store');
+
+const TABLE = 'mybank-test-users';
 
 // "token-<email>" is a valid token for <email>; anything else is rejected.
 const verifyToken = async (token) => {
@@ -13,21 +15,35 @@ const verifyToken = async (token) => {
     return { uid: token, email: token.slice(6) };
 };
 
-let mongo, server, base;
+let db, client, server, base;
 
 before(async () => {
-    mongo = await MongoMemoryServer.create();
-    await connect(mongo.getUri());
-    await mongoose.model('Users').init(); // build the unique email index
-    const app = createApp({ verifyToken, allowedOrigins: ['https://example.com'] });
+    db = dynalite({ createTableMs: 0 });
+    await new Promise((resolve) => db.listen(0, resolve));
+    client = new DynamoDBClient({
+        endpoint: `http://127.0.0.1:${db.address().port}`,
+        region: 'us-east-1',
+        credentials: { accessKeyId: 'test', secretAccessKey: 'test' },
+    });
+    await client.send(new CreateTableCommand({
+        TableName: TABLE,
+        BillingMode: 'PAY_PER_REQUEST',
+        AttributeDefinitions: [{ AttributeName: 'email', AttributeType: 'S' }],
+        KeySchema: [{ AttributeName: 'email', KeyType: 'HASH' }],
+    }));
+    const app = createApp({
+        verifyToken,
+        store: createStore({ tableName: TABLE, client }),
+        allowedOrigins: ['https://example.com'],
+    });
     server = app.listen(0);
     base = `http://127.0.0.1:${server.address().port}`;
 });
 
 after(async () => {
     server.close();
-    await mongoose.disconnect();
-    await mongo.stop();
+    client.destroy();
+    await new Promise((resolve) => db.close(resolve));
 });
 
 function call(method, path, { as, body, headers = {} } = {}) {
@@ -44,25 +60,27 @@ test('requests without a valid token are rejected', async () => {
     assert.equal((await call('GET', '/accounts')).status, 401);
 });
 
-test('create an account, then read it back without a password field', async () => {
+test('create an account, then read it back; a password is never stored', async () => {
     const created = await call('POST', '/account', { as: 'amy@example.com', body: { name: 'Amy', role: 'customer', password: 'secret123' } });
     assert.equal(created.status, 201);
     assert.deepEqual(created.body, { name: 'Amy', email: 'amy@example.com', balance: 0, role: 'customer' });
 
     const me = await call('GET', '/account/me', { as: 'amy@example.com' });
     assert.equal(me.status, 200);
-    assert.equal(me.body.password, undefined);
+    assert.deepEqual(me.body, created.body);
 
-    const raw = await mongoose.connection.collection('users').findOne({ email: 'amy@example.com' });
-    assert.equal(raw.password, undefined, 'password must never be stored');
+    const raw = await client.send(new GetItemCommand({ TableName: TABLE, Key: { email: { S: 'amy@example.com' } } }));
+    assert.equal(raw.Item.password, undefined, 'password must never be stored');
 
     const dup = await call('POST', '/account', { as: 'amy@example.com', body: { name: 'Amy again' } });
     assert.equal(dup.status, 409);
 });
 
-test('unknown roles fall back to customer', async () => {
+test('unknown roles fall back to customer; names are required', async () => {
     const res = await call('POST', '/account', { as: 'eve@example.com', body: { name: 'Eve', role: 'admin' } });
     assert.equal(res.body.role, 'customer');
+    const noName = await call('POST', '/account', { as: 'nameless@example.com', body: { name: '  ' } });
+    assert.equal(noName.status, 400);
 });
 
 test('deposit and withdraw update the balance; overdrafts are refused', async () => {
@@ -78,19 +96,35 @@ test('deposit and withdraw update the balance; overdrafts are refused', async ()
     assert.equal(res.status, 400);
     assert.equal(res.body.error, 'Insufficient funds.');
 
+    res = await call('POST', '/account/me/transactions', { as, body: { type: 'withdraw', amount: 60.5 } });
+    assert.equal(res.body.balance, 0, 'withdrawing the exact balance is allowed');
+
     for (const amount of [-5, 0, 'abc', 1.234, 5_000_000]) {
         res = await call('POST', '/account/me/transactions', { as, body: { type: 'deposit', amount } });
         assert.equal(res.status, 400, `amount ${amount} should be rejected`);
     }
+    res = await call('POST', '/account/me/transactions', { as, body: { type: 'steal', amount: 5 } });
+    assert.equal(res.status, 400);
 
     res = await call('GET', '/account/me', { as });
-    assert.equal(res.body.balance, 60.5);
+    assert.equal(res.body.balance, 0);
 });
 
-test('a user cannot touch someone else\'s account', async () => {
-    // every route works on the account of the token's email, so there is no way to name another user
+test('concurrent withdrawals cannot overdraw the account', async () => {
+    const as = 'race@example.com';
+    await call('POST', '/account', { as, body: { name: 'Race' } });
+    await call('POST', '/account/me/transactions', { as, body: { type: 'deposit', amount: 100 } });
+    const results = await Promise.all(Array.from({ length: 5 }, () =>
+        call('POST', '/account/me/transactions', { as, body: { type: 'withdraw', amount: 60 } })));
+    assert.equal(results.filter((r) => r.status === 200).length, 1);
+    const me = await call('GET', '/account/me', { as });
+    assert.equal(me.body.balance, 40);
+});
+
+test('transactions on a missing account return 404, not a new account', async () => {
     const res = await call('POST', '/account/me/transactions', { as: 'nobody@example.com', body: { type: 'deposit', amount: 5 } });
     assert.equal(res.status, 404);
+    assert.equal((await call('GET', '/account/me', { as: 'nobody@example.com' })).status, 404);
 });
 
 test('/accounts is staff only and masks emails', async () => {
@@ -99,10 +133,11 @@ test('/accounts is staff only and masks emails', async () => {
     await call('POST', '/account', { as: 'sam@example.com', body: { name: 'Sam', role: 'staff' } });
     const res = await call('GET', '/accounts', { as: 'sam@example.com' });
     assert.equal(res.status, 200);
-    assert.ok(res.body.length >= 2);
-    for (const u of res.body) {
-        assert.match(u.email, /^.\*\*\*@/);
-        assert.equal(u.password, undefined);
+    assert.ok(res.body.length >= 3);
+    assert.equal(res.body[0].name, 'Sam', 'newest first');
+    for (const a of res.body) {
+        assert.match(a.email, /^.\*\*\*@/);
+        assert.deepEqual(Object.keys(a).sort(), ['balance', 'email', 'name']);
     }
 });
 
