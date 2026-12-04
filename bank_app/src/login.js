@@ -1,9 +1,9 @@
 import { useState, useContext } from 'react';
 import { Card, userContext } from './context';
-import { signInWithEmailAndPassword } from "firebase/auth";
-import { auth } from './firebaseConfig';
+import { signIn, signOut } from 'aws-amplify/auth';
+import { authErrorMessage } from './authConfig';
 import Home from './home';
-import { getMyAccount } from './api';
+import { getMyAccount, signedInEmail } from './api';
 
 export default function Login(){
     //import global context
@@ -16,12 +16,15 @@ export default function Login(){
 
     async function handleLogin(){
         try {
-            await signInWithEmailAndPassword(auth, email, password);
+            // a session without a bank profile can be left over from an unfinished sign-up
+            if (await signedInEmail()) await signOut();
+            const { isSignedIn } = await signIn({ username: email.trim().toLowerCase(), password });
+            if (!isSignedIn) { setStatus('Error: this account needs an extra sign-in step that the demo does not support.'); return; }
             setCurrentUser(await getMyAccount());
         } catch (error){
             if (error.status === 404) setStatus('Signed in, but no bank account was found. Create one first.');
-            else if (String(error.code).startsWith('auth/')) setStatus('Error: wrong email or password.');
-            else setStatus(`Error: ${error.message}`);
+            else if (error.status) setStatus(`Error: ${error.message}`);
+            else setStatus(`Error: ${authErrorMessage(error)}`);
         }
     }
 

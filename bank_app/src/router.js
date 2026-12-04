@@ -14,7 +14,7 @@ import { Routes, Route, HashRouter } from "react-router-dom";
 import { useState, useEffect } from 'react';
 import { userContext } from './context';
 import { getMyAccount } from './api';
-import { auth } from './firebaseConfig';
+import { Hub } from 'aws-amplify/utils';
 
 
 function Router() {
@@ -22,15 +22,18 @@ function Router() {
   const [currentUser, setCurrentUser] = useState(null);
 
   useEffect(()=>{
-    //restore the session after a refresh, and clear it on sign-out
-    return auth.onAuthStateChanged(async (user)=>{
-      if (!user) { setCurrentUser(null); return; }
+    const load = async ()=>{
       try {
         setCurrentUser(await getMyAccount());
       } catch (error) {
-        // 404 right after sign-up: create_account.js sets the user once the profile exists
-        if (error.status !== 404) console.log(`could not load account: ${error.message}`);
+        // 401: signed out. 404: mid sign-up; create_account.js sets the user once the profile exists.
+        if (error.status !== 401 && error.status !== 404) console.log(`could not load account: ${error.message}`);
       }
+    };
+    load(); //restore the session after a refresh
+    return Hub.listen('auth', ({ payload })=>{
+      if (payload.event === 'signedIn') load();
+      if (payload.event === 'signedOut' || payload.event === 'tokenRefresh_failure') setCurrentUser(null);
     });
   }, []);
 

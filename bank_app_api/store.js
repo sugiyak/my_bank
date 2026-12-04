@@ -5,7 +5,7 @@ const {
 
 // Users table: partition key "email" (string).
 // Item: { email, name, role: "customer" | "staff", balance: number, createdAt: ISO string }
-// Passwords are handled by Firebase Authentication and are never stored here.
+// Passwords are handled by Amazon Cognito and are never stored here.
 
 const PUBLIC = (item) => item && { name: item.name, email: item.email, balance: item.balance, role: item.role };
 

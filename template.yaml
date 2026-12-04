@@ -1,11 +1,6 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
-Description: MyBank - Express API on AWS Lambda + DynamoDB, React frontend on S3/CloudFront
-
-Parameters:
-  FirebaseProjectId:
-    Type: String
-    Description: Firebase project id (used to verify sign-in tokens)
+Description: MyBank - React on S3/CloudFront, Express on Lambda, DynamoDB, Cognito sign-in
 
 Resources:
   # ---------- Database: one DynamoDB table, keyed by email ----------
@@ -21,6 +16,62 @@ Resources:
           KeyType: HASH
       SSESpecification:
         SSEEnabled: true
+
+  # ---------- Sign-in: Cognito user pool (email + password) ----------
+  UserPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: !Sub ${AWS::StackName}-users
+      UsernameAttributes: [email]
+      UsernameConfiguration:
+        CaseSensitive: false
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 8
+          RequireLowercase: true
+          RequireNumbers: true
+          RequireUppercase: false
+          RequireSymbols: false
+      AccountRecoverySetting:
+        RecoveryMechanisms:
+          - Name: verified_email
+            Priority: 1
+      AdminCreateUserConfig:
+        AllowAdminCreateUserOnly: false
+
+  UserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref UserPool
+      ClientName: web
+      GenerateSecret: false
+      ExplicitAuthFlows:
+        - ALLOW_USER_SRP_AUTH
+        - ALLOW_REFRESH_TOKEN_AUTH
+      PreventUserExistenceErrors: ENABLED
+      EnableTokenRevocation: true
+
+  # Demo setting: confirm new sign-ups right away instead of emailing a code.
+  AutoConfirmFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs22.x
+      Architectures: [arm64]
+      Handler: index.handler
+      MemorySize: 128
+      Timeout: 3
+      InlineCode: |
+        exports.handler = async (event) => {
+          event.response.autoConfirmUser = true;
+          event.response.autoVerifyEmail = true;
+          return event;
+        };
+      Events:
+        PreSignUp:
+          Type: Cognito
+          Properties:
+            UserPool: !Ref UserPool
+            Trigger: PreSignUp
 
   # ---------- API: API Gateway (HTTP API) -> Lambda (Express) ----------
   HttpApi:
@@ -43,7 +94,8 @@ Resources:
         Variables:
           NODE_ENV: production
           TABLE_NAME: !Ref UsersTable
-          FIREBASE_PROJECT_ID: !Ref FirebaseProjectId
+          USER_POOL_ID: !Ref UserPool
+          USER_POOL_CLIENT_ID: !Ref UserPoolClient
           ALLOWED_ORIGINS: !Sub https://${Distribution.DomainName}
       Policies:
         - DynamoDBCrudPolicy:
@@ -117,6 +169,10 @@ Resources:
                 AWS:SourceArn: !Sub arn:aws:cloudfront::${AWS::AccountId}:distribution/${Distribution}
 
 Outputs:
+  UserPoolId:
+    Value: !Ref UserPool
+  UserPoolClientId:
+    Value: !Ref UserPoolClient
   UsersTableName:
     Value: !Ref UsersTable
   SiteUrl:

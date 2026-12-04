@@ -1,22 +1,18 @@
 #!/usr/bin/env bash
-# Deploys MyBank to AWS: the API to Lambda (via AWS SAM) and the React app to S3 + CloudFront.
+# Deploys MyBank to AWS with one command: the Cognito user pool, DynamoDB table and
+# Lambda API (via AWS SAM), then the React app to S3 + CloudFront.
 #
-# Needs: AWS CLI + AWS SAM CLI signed in to your account, Node.js 20+,
-#        and a .env.deploy file next to this script (see .env.deploy.example).
+# Needs: AWS CLI + AWS SAM CLI signed in to your account, and Node.js 20+.
+# Optional: a .env.deploy file to pick the region or stack name (see .env.deploy.example).
 set -euo pipefail
 export SAM_CLI_TELEMETRY=0
 cd "$(dirname "$0")"
 
-if [ ! -f .env.deploy ]; then
-  echo "Missing .env.deploy - copy .env.deploy.example and fill it in." >&2
-  exit 1
-fi
-set -a; source .env.deploy; set +a
-
+if [ -f .env.deploy ]; then set -a; source .env.deploy; set +a; fi
 STACK="${STACK_NAME:-mybank}"
 REGION="${AWS_REGION:-us-east-1}"
 
-echo "==> Deploying the API (stack: $STACK, region: $REGION)"
+echo "==> Deploying the backend (stack: $STACK, region: $REGION)"
 sam build
 sam deploy \
   --stack-name "$STACK" \
@@ -24,8 +20,7 @@ sam deploy \
   --resolve-s3 \
   --capabilities CAPABILITY_IAM \
   --no-confirm-changeset \
-  --no-fail-on-empty-changeset \
-  --parameter-overrides "FirebaseProjectId=${REACT_APP_projectId}"
+  --no-fail-on-empty-changeset
 
 output() {
   aws cloudformation describe-stacks --stack-name "$STACK" --region "$REGION" \
@@ -35,9 +30,18 @@ API_URL="$(output ApiUrl)"
 SITE_URL="$(output SiteUrl)"
 BUCKET="$(output SiteBucketName)"
 DISTRIBUTION="$(output DistributionId)"
+USER_POOL_ID="$(output UserPoolId)"
+USER_POOL_CLIENT_ID="$(output UserPoolClientId)"
 
-echo "==> Building the frontend against $API_URL"
-(cd bank_app && npm ci --no-audit --no-fund && REACT_APP_API_URL="$API_URL" npm run build)
+echo "==> Building the frontend"
+(
+  cd bank_app
+  npm ci --no-audit --no-fund
+  REACT_APP_API_URL="$API_URL" \
+  REACT_APP_USER_POOL_ID="$USER_POOL_ID" \
+  REACT_APP_USER_POOL_CLIENT_ID="$USER_POOL_CLIENT_ID" \
+  npm run build
+)
 
 echo "==> Uploading the frontend to s3://$BUCKET"
 aws s3 sync bank_app/build "s3://$BUCKET" --delete --region "$REGION" \

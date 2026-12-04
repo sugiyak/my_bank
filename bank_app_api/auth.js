@@ -1,22 +1,26 @@
-const admin = require('firebase-admin');
+const { CognitoJwtVerifier } = require('aws-jwt-verify');
 
-// Verifying Firebase ID tokens only needs the project id (no service-account key).
-function firebaseVerifier(projectId = process.env.FIREBASE_PROJECT_ID) {
-    if (!projectId) throw new Error('FIREBASE_PROJECT_ID is not set');
-    const app = admin.apps.length ? admin.app() : admin.initializeApp({ projectId });
-    return (token) => app.auth().verifyIdToken(token);
+// Checks Cognito ID tokens: signature (against the user pool's public keys), expiry,
+// issuer and app client. Returns the token's claims.
+function cognitoVerifier({
+    userPoolId = process.env.USER_POOL_ID,
+    clientId = process.env.USER_POOL_CLIENT_ID,
+} = {}) {
+    if (!userPoolId || !clientId) throw new Error('USER_POOL_ID and USER_POOL_CLIENT_ID must be set');
+    const verifier = CognitoJwtVerifier.create({ userPoolId, clientId, tokenUse: 'id' });
+    return (token) => verifier.verify(token);
 }
 
 // Express middleware: rejects the request unless it carries a valid ID token.
-// On success, req.user = { uid, email }.
+// On success, req.user = { id, email }.
 function requireAuth(verifyToken) {
     return async (req, res, next) => {
         const match = /^Bearer (.+)$/.exec(req.headers.authorization || '');
         if (!match) return res.status(401).json({ error: 'Sign in first.' });
         try {
-            const decoded = await verifyToken(match[1]);
-            if (!decoded.email) return res.status(401).json({ error: 'Account has no email.' });
-            req.user = { uid: decoded.uid, email: decoded.email.toLowerCase() };
+            const claims = await verifyToken(match[1]);
+            if (!claims.email) return res.status(401).json({ error: 'Account has no email.' });
+            req.user = { id: claims.sub, email: claims.email.toLowerCase() };
             next();
         } catch {
             res.status(401).json({ error: 'Your session has expired. Please sign in again.' });
@@ -24,4 +28,4 @@ function requireAuth(verifyToken) {
     };
 }
 
-module.exports = { firebaseVerifier, requireAuth };
+module.exports = { cognitoVerifier, requireAuth };

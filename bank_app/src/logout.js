@@ -1,6 +1,6 @@
 import { useContext } from 'react';
 import { Card, userContext } from './context';
-import { auth } from './firebaseConfig';
+import { signOut } from 'aws-amplify/auth';
 import Home from './home';
 
 export default function Logout(){
@@ -8,8 +8,7 @@ export default function Logout(){
     const [currentUser, setCurrentUser] = useContext(userContext)
 
     const handleLogout = async ()=>{
-        await auth.signOut();
-        console.log("Logged out");
+        await signOut();
         setCurrentUser(null);
     }
 

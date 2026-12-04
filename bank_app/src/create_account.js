@@ -1,19 +1,9 @@
 import { useState, useContext } from 'react';
 import { Link } from "react-router-dom";
 import { Card, userContext } from './context';
-import { createUserWithEmailAndPassword } from "firebase/auth";
-import { auth } from './firebaseConfig';
-import { createAccount } from './api';
-
-// turn Firebase error codes into readable messages
-function friendlyError(error){
-    switch (error.code) {
-        case 'auth/email-already-in-use': return 'an account with this email already exists. Try logging in.';
-        case 'auth/invalid-email': return 'that email address is not valid.';
-        case 'auth/weak-password': return 'the password is too weak.';
-        default: return error.message;
-    }
-}
+import { signUp, signIn, signOut } from 'aws-amplify/auth';
+import { authErrorMessage } from './authConfig';
+import { createAccount, signedInEmail } from './api';
 
 export default function CreateAccount(){
     const [status, setStatus] = useState('');
@@ -36,7 +26,7 @@ export default function CreateAccount(){
         }
         return true;
     }
-    //sign up on Firebase, then create the bank profile
+    //sign up with Cognito, then create the bank profile
     function handleCreate(){
       if (!validate(name,     'name'))     return;
       if (!validate(email,    'email'))    return;
@@ -46,14 +36,19 @@ export default function CreateAccount(){
       (async ()=>{
         setBusy(true);
         try {
-            // 1. sign up on Firebase (it stores and checks the password; our database never sees it)
-            //    If an earlier attempt created the Firebase user but not the bank profile, reuse it.
-            const signedIn = auth.currentUser && auth.currentUser.email === email.trim().toLowerCase();
-            if (!signedIn) await createUserWithEmailAndPassword(auth, email.trim(), password);
+            const cleanEmail = email.trim().toLowerCase();
+            // 1. sign up and sign in with Cognito (it stores and checks the password; our database never sees it).
+            //    If an earlier attempt created the login but not the bank profile, that session is reused.
+            const current = await signedInEmail();
+            if (current !== cleanEmail) {
+                if (current) await signOut();
+                await signUp({ username: cleanEmail, password, options: { userAttributes: { email: cleanEmail } } });
+                await signIn({ username: cleanEmail, password });
+            }
             // 2. create the bank profile for that user
-            setCurrentUser(await createAccount(name, role));
+            setCurrentUser(await createAccount(name.trim(), role));
         } catch (error){
-            setStatus(`Error: ${friendlyError(error)}`);
+            setStatus(`Error: ${error.status ? error.message : authErrorMessage(error)}`);
         } finally {
             setBusy(false);
         }
@@ -74,7 +69,8 @@ export default function CreateAccount(){
                         Email address<br/>
                         <input type="input" className="form-control" id="email" placeholder="Enter email" value={email} onChange={e => setEmail(e.currentTarget.value)}/><br/>
                         Password<br/>
-                        <input type="password" className="form-control" id="password" placeholder="Enter password" value={password} onChange={e => setPassword(e.currentTarget.value)}/><br/>
+                        <input type="password" className="form-control" id="password" placeholder="Enter password" value={password} onChange={e => setPassword(e.currentTarget.value)}/>
+                        <small className="text-muted">At least 8 characters, including a lowercase letter and a number.</small><br/><br/>
                         Select your role:&nbsp; 
                         <select type="input" id="role" onChange={(e) =>{setRole(e.currentTarget.value)}}>
                             <option value="customer">Customer</option>

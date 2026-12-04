@@ -1,14 +1,37 @@
-import { auth } from './firebaseConfig';
+import { fetchAuthSession } from 'aws-amplify/auth';
 
-const API_URL = (process.env.REACT_APP_API_URL || process.env.REACT_APP_custom_api_url || '').replace(/\/$/, '');
+const API_URL = (process.env.REACT_APP_API_URL || '').replace(/\/$/, '');
+
+// The signed-in user's Cognito ID token, or null when signed out.
+// Amplify refreshes it automatically when it's about to expire.
+export async function getIdToken() {
+    try {
+        const { tokens } = await fetchAuthSession();
+        return tokens?.idToken?.toString() || null;
+    } catch {
+        return null;
+    }
+}
+
+// Email of the signed-in Cognito user, or null.
+export async function signedInEmail() {
+    try {
+        const { tokens } = await fetchAuthSession();
+        return tokens?.idToken?.payload?.email?.toLowerCase() || null;
+    } catch {
+        return null;
+    }
+}
 
 // Calls the MyBank API as the signed-in user.
-// A fresh Firebase ID token is fetched on every call, so expired tokens are never sent.
 // Throws an Error with the server's message when the request fails.
 export async function api(path, { method = 'GET', body } = {}) {
-    const user = auth.currentUser;
-    if (!user) throw new Error('Please sign in first.');
-    const token = await user.getIdToken();
+    const token = await getIdToken();
+    if (!token) {
+        const err = new Error('Please sign in first.');
+        err.status = 401;
+        throw err;
+    }
 
     const res = await fetch(API_URL + path, {
         method,

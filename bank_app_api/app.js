@@ -11,7 +11,7 @@ function maskEmail(email) {
     return `${local.slice(0, 1)}***@${domain}`;
 }
 
-// store: see store.js (DynamoDB). verifyToken: see auth.js (Firebase).
+// store: see store.js (DynamoDB). verifyToken: see auth.js (Cognito).
 function createApp({ verifyToken, store, allowedOrigins = [] }) {
     const app = express();
     app.disable('x-powered-by');
@@ -26,7 +26,7 @@ function createApp({ verifyToken, store, allowedOrigins = [] }) {
 
     app.get('/health', (req, res) => res.json({ ok: true }));
 
-    // Create the bank profile for the signed-in Firebase user.
+    // Create the bank profile for the signed-in Cognito user.
     app.post('/account', auth, async (req, res, next) => {
         const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
         const role = req.body?.role === 'staff' ? 'staff' : 'customer';

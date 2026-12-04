@@ -1,5 +1,6 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
+import './authConfig';
 import Router from './router';
 // Bootstrap CSS
 import "bootstrap/dist/css/bootstrap.min.css";

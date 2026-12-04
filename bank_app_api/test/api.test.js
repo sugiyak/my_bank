@@ -1,4 +1,4 @@
-// Runs the API against a local DynamoDB emulator (Dynalite) with a fake token checker.
+// Runs the API against a local DynamoDB emulator (Dynalite) with a fake token checker in place of Cognito.
 // `npm test` - no AWS account needed.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
@@ -12,7 +12,7 @@ const TABLE = 'mybank-test-users';
 // "token-<email>" is a valid token for <email>; anything else is rejected.
 const verifyToken = async (token) => {
     if (!token.startsWith('token-')) throw new Error('bad token');
-    return { uid: token, email: token.slice(6) };
+    return { sub: token, email: token.slice(6) };
 };
 
 let db, client, server, base;
@@ -150,4 +150,15 @@ test('CORS only allows the configured origin', async () => {
 
 test('maskEmail keeps only the first letter', () => {
     assert.equal(maskEmail('kei@example.com'), 'k***@example.com');
+});
+
+test('the real Cognito verifier rejects forged tokens without calling AWS', async () => {
+    const { cognitoVerifier } = require('../auth');
+    const verify = cognitoVerifier({ userPoolId: 'us-east-1_TestPool1', clientId: 'testclient' });
+    const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+    const forged = `${b64({ alg: 'RS256', kid: 'x' })}.${b64({
+        iss: 'https://evil.example.com', aud: 'testclient', token_use: 'id', email: 'amy@example.com', exp: 9999999999,
+    })}.c2ln`;
+    await assert.rejects(verify('not-a-token'));
+    await assert.rejects(verify(forged));
 });
