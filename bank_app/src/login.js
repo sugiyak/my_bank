@@ -3,34 +3,34 @@ import { Card, userContext } from './context';
 import { signInWithEmailAndPassword } from "firebase/auth";
 import { auth } from './firebaseConfig';
 import Home from './home';
+import { getMyAccount } from './api';
 
 export default function Login(){
     //import global context
-    const [currentUser] = useContext(userContext)
+    const [currentUser, setCurrentUser] = useContext(userContext)
+    const [status, setStatus] = useState('');
 
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
 
 
-    //change activeUser in context according to the user input.
     async function handleLogin(){
-            // sign up on firebase
-            try {
-                await signInWithEmailAndPassword(auth, email, password);
-                console.log("signed-in on firebase!");
-
-                //currentUser will be set through findUser function in router.js via authChange
-
-            } catch (error){
-                alert(error.message);
-                return
-            }};
+        try {
+            await signInWithEmailAndPassword(auth, email, password);
+            setCurrentUser(await getMyAccount());
+        } catch (error){
+            if (error.status === 404) setStatus('Signed in, but no bank account was found. Create one first.');
+            else if (String(error.code).startsWith('auth/')) setStatus('Error: wrong email or password.');
+            else setStatus(`Error: ${error.message}`);
+        }
+    }
 
     return (
         !currentUser ?
         <Card
         txtcolor="dark"
         header="Login"
+        status={status}
         body={<>
                 Email address<br/>
                 <input type="input" className="form-control" id="email" placeholder="Enter email" value={email} onChange={e => setEmail(e.currentTarget.value)}/><br/>

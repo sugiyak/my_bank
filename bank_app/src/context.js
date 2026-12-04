@@ -3,50 +3,10 @@ import { createContext } from 'react';
 
 //global state for current user status
 export const userContext = createContext();
-export const accessTokenContext = createContext();
-
 //add comma to the account balance
  export const addComma = (total)=>{
-    return total.toLocaleString()
+    return Number(total || 0).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })
 }
-
-//send request to api server and fetch acount info
-export async function findUser(token, email){
-  try {
-    const url = `${process.env.REACT_APP_custom_api_url}/account/search/${email}`;
-    let res = await fetch(url, {
-      method: 'GET',
-      headers: {
-          'Authorization': 'Bearer ' + token
-      }});
-    let data = await res.json();
-    return data;
-  } catch (error) {
-    console.log(`error message from context.js/findUser: ${error.message}`)
-  }
-}
-
-
-//find user using the user input and set it active user
-export async function updateUser(email, amount, accessToken, func){
-  const url = `${process.env.REACT_APP_custom_api_url}/account/update/${email}/${amount}`;
-  try{
-      let res = await fetch(url, {
-          method: 'POST',
-          headers: {
-              'Authorization': 'Bearer ' + accessToken
-          }});
-
-      //feedback from api
-      let data = await res.json();
-
-      //update currentUser data
-      func(data);
-
-  } catch (error){
-      console.log(error.message)
-  }
-};
 
 export function HomeCard(props){
     return (

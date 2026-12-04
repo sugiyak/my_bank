@@ -1,29 +1,22 @@
-import { useState, useContext, useEffect } from 'react';
-import { Card, accessTokenContext, addComma } from './context';
+import { useState, useEffect } from 'react';
+import { Card, addComma } from './context';
+import { listAccounts } from './api';
 
 export default function AllData(){
     const [allData, setAllData] = useState(null);
-    const [accessToken] = useContext(accessTokenContext);
+    const [error, setError] = useState('');
 
     useEffect(()=>{
-        //fetch all data
-        (async function(){
-        try{
-            let res = await fetch(`${process.env.REACT_APP_custom_api_url}/account/all`, {
-                method: 'GET',
-                headers: {
-                    'Authorization': 'Bearer ' + accessToken
-                }});
-            let data = await res.json();
-
-            setAllData(data);
-        } catch (error){
-            console.log(error.message)
-        }})();
+        listAccounts()
+            .then(setAllData)
+            .catch((err)=>setError(err.message));
     },[]);
     return (
     <>
-        { allData === null 
+        { error
+            ?
+            <h5 className="m-3">{error}</h5>
+            : allData === null
             ?
             <h5>Loading...</h5>
             :
@@ -37,7 +30,6 @@ export default function AllData(){
                              <tr>
                                 <th scope="col">Name</th>
                                 <th scope="col">Email</th>
-                                <th scope="col">Password</th>
                                 <th scope="col">Balance</th>
                              </tr>
                          </thead>
@@ -47,7 +39,6 @@ export default function AllData(){
                             <tr key={i}>
                                 <td>{user.name}</td>
                                 <td>{user.email}</td>
-                                <td>{user.password}</td>
                                 <td>{addComma(user.balance)}</td>
                             </tr>
                             )})}
