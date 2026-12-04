@@ -40,3 +40,14 @@ Each keys can be obtainable via the following pages:
 Save api keys in .env files. Frontend api goes under bank_app folder and other two goes under bank_app_api folder.
 
 
+
+## Security notes
+* Every API endpoint requires a valid Firebase ID token (`Authorization: Bearer <token>`).
+  Users can only read and change their own account; `/account/all` and reading other accounts are staff-only.
+* New accounts are always created with the `customer` role. To make someone staff, set `role: "staff"`
+  on their document in MongoDB directly (e.g. `db.users.updateOne({email: "..."}, {$set: {role: "staff"}})`).
+* Passwords are handled only by Firebase and are no longer stored in MongoDB. If your database contains
+  accounts created by older versions, remove the stored plaintext passwords:
+  `db.users.updateMany({}, {$unset: {password: ""}})`.
+* Optionally set `CORS_ORIGIN` on the API (comma-separated list, e.g. `https://your-frontend.herokuapp.com`)
+  to only accept browser requests from your frontend.

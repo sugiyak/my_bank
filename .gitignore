@@ -24,3 +24,5 @@ yarn-error.log*
 
 .env
 node_modules
+# compiled frontend (rebuilt on deploy by heroku-postbuild)
+bank_app/build

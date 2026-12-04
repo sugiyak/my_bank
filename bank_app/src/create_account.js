@@ -1,6 +1,6 @@
 import { useState, useContext } from 'react';
 import { Link } from "react-router-dom";
-import { Card, userContext } from './context';
+import { Card, userContext, apiFetch } from './context';
 import { createUserWithEmailAndPassword } from "firebase/auth";
 import { auth } from './firebaseConfig';
 
@@ -10,7 +10,6 @@ export default function CreateAccount(){
     const [name, setName] = useState('');
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
-    const [role, setRole] = useState('customer');
 
     //import global context
     const [currentUser, setCurrentUser] = useContext(userContext)
@@ -33,27 +32,27 @@ export default function CreateAccount(){
       if (password.length<8){alert('Please use more than 7 characters for password');
       return;};
 
-      const url = `${process.env.REACT_APP_custom_api_url}/account/create/${name}/${email}/${password}/${role}`;
       (async ()=>{
         try {
-            //sign up on database
-            let res = await fetch(url, {method: 'POST'});
-            console.log(`return from post: ${res}`);
-            // sign up on firebase
-            const userCredential = await createUserWithEmailAndPassword(auth, email, password);
-            //capturing user credential returned from firebase
-            const user = userCredential.user;
-            setCurrentUser({name: name, email: email, balance: 0, role: role})
+            // sign up on firebase first; the api derives the account email from the Firebase token
+            await createUserWithEmailAndPassword(auth, email, password);
 
-
-            console.log(`return from post: ${JSON.stringify(user.email)}`);
-            console.log("signed up on firebase!");
-
+            // create the bank account (role is always "customer"; staff is assigned by an administrator)
+            const { ok, data } = await apiFetch('/account/create', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name })
+            });
+            if (!ok) {
+                setStatus(`Error: ${data.error}`);
+                return;
+            }
+            setCurrentUser(data);
+            setPassword('');
         } catch (error){
             console.log(error.message)
-            return
+            setStatus(`Error: ${error.message}`);
         }
-        
       })();
     }
 
@@ -69,14 +68,9 @@ export default function CreateAccount(){
                         Name<br/>
                         <input type="input" className="form-control" id="name" placeholder="Enter name" value={name} onChange={e => setName(e.currentTarget.value)} /><br/>
                         Email address<br/>
-                        <input type="input" className="form-control" id="email" placeholder="Enter email" value={email} onChange={e => setEmail(e.currentTarget.value)}/><br/>
+                        <input type="email" className="form-control" id="email" placeholder="Enter email" value={email} onChange={e => setEmail(e.currentTarget.value)}/><br/>
                         Password<br/>
                         <input type="password" className="form-control" id="password" placeholder="Enter password" value={password} onChange={e => setPassword(e.currentTarget.value)}/><br/>
-                        Select your role:&nbsp; 
-                        <select type="input" id="role" onChange={(e) =>{setRole(e.currentTarget.value)}}>
-                            <option value="customer">Customer</option>
-                            <option value="staff">Staff</option>
-                        </select><br/><br/>
                         <button type="submit" className="btn btn-warning" onClick={handleCreate} disabled={!name||!email||!password}>Create Account</button>
                     </>
                 ):(

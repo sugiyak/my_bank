@@ -4,56 +4,33 @@ const uri = process.env.MONGO_ATLAS_URI;
 
 mongoose.connect(uri);
 
-// create user account
-async function create(data){
-    try{
-        const user = await User.create(data);
-        return user;
-    }
-    catch(error){
-        console.log(`error from dal.js/create: ${error.message}`);
-        return error.message;
-    }
+// Fields that are safe to send to clients.
+const PUBLIC_FIELDS = 'name email balance role';
 
+// create user account (role is always "customer"; staff must be promoted directly in the database)
+async function create({ name, email }){
+    const user = await User.create({ name, email, role: 'customer' });
+    return find(user.email);
 }
 
-// update - deposit/withdraw amount
-async function update(email,amount){
-    try{
-        const user = await User.findOneAndUpdate({ email: email}, {$inc: {balance: parseInt(amount)}}, {new : true});
-        console.log(`feedback from dal.js/update: ${user}`);
-        return user.toObject();
-    }
-    catch(error){
-        console.log(`error from dal.js/update: ${error.message}`);
-        return error.message;
-    }
+// atomically change the balance; a withdrawal only succeeds if the balance covers it.
+// returns null when the user does not exist or funds are insufficient.
+async function update(email, amount){
+    const filter = { email };
+    if (amount < 0) filter.balance = { $gte: -amount };
+    return User.findOneAndUpdate(filter, { $inc: { balance: amount } }, { new: true })
+        .select(PUBLIC_FIELDS)
+        .lean();
 }
 
-// find user account
+// find user account; returns null when not found
 async function find(email){
-    try {
-        const user = await User.findOne({email:email});
-        console.log(user);
-        return user.toObject();
-    } catch (error) {
-        console.log(`error from dal.js/find: ${error.message}`);
-        return error.message;
-    }
+    return User.findOne({ email }).select(PUBLIC_FIELDS).lean();
 }
 
-
-//return all users
+// return all users
 async function all(){
-    try {
-        const users = await User.find();
-        console.log(`${users.length} users found`);
-        return users;
-    } catch (error) {
-        console.log(`error from dal.js/all: ${error.message}`);
-        return error.message;
-    }
-};
+    return User.find().select(PUBLIC_FIELDS).lean();
+}
 
-
-module.exports = {create, all, find, update};
+module.exports = { create, all, find, update };

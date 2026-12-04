@@ -1,51 +1,51 @@
 import { Link } from "react-router-dom";
 import { createContext } from 'react';
 
+import { auth } from './firebaseConfig';
+
 //global state for current user status
 export const userContext = createContext();
-export const accessTokenContext = createContext();
 
 //add comma to the account balance
- export const addComma = (total)=>{
-    return total.toLocaleString()
+export const addComma = (total)=>{
+    return Number(total || 0).toLocaleString()
 }
 
-//send request to api server and fetch acount info
-export async function findUser(token, email){
+//send an authenticated request to the api server.
+//a fresh Firebase ID token is fetched on every call (getIdToken refreshes it when it has expired).
+//returns { ok, data } where data is the parsed JSON body (or { error } on failure).
+export async function apiFetch(path, options = {}){
   try {
-    const url = `${process.env.REACT_APP_custom_api_url}/account/search/${email}`;
-    let res = await fetch(url, {
-      method: 'GET',
+    if (!auth.currentUser) return { ok: false, data: { error: 'Not signed in' } };
+    const token = await auth.currentUser.getIdToken();
+    const res = await fetch(`${process.env.REACT_APP_custom_api_url}${path}`, {
+      ...options,
       headers: {
-          'Authorization': 'Bearer ' + token
-      }});
-    let data = await res.json();
-    return data;
+        ...(options.headers || {}),
+        'Authorization': 'Bearer ' + token
+      }
+    });
+    let data;
+    try { data = await res.json(); } catch { data = { error: res.statusText || 'Unexpected response' }; }
+    return { ok: res.ok, data };
   } catch (error) {
-    console.log(`error message from context.js/findUser: ${error.message}`)
+    console.log(`error message from context.js/apiFetch: ${error.message}`);
+    return { ok: false, data: { error: error.message } };
   }
 }
 
+//fetch the signed-in user's account info; returns null when it can't be loaded
+export async function findUser(email){
+  const { ok, data } = await apiFetch(`/account/search/${encodeURIComponent(email)}`);
+  return ok ? data : null;
+}
 
-//find user using the user input and set it active user
-export async function updateUser(email, amount, accessToken, func){
-  const url = `${process.env.REACT_APP_custom_api_url}/account/update/${email}/${amount}`;
-  try{
-      let res = await fetch(url, {
-          method: 'POST',
-          headers: {
-              'Authorization': 'Bearer ' + accessToken
-          }});
-
-      //feedback from api
-      let data = await res.json();
-
-      //update currentUser data
-      func(data);
-
-  } catch (error){
-      console.log(error.message)
-  }
+//deposit (positive amount) or withdraw (negative amount); updates currentUser on success.
+//returns { ok, error }
+export async function updateUser(email, amount, setCurrentUser){
+  const { ok, data } = await apiFetch(`/account/update/${encodeURIComponent(email)}/${amount}`, { method: 'POST' });
+  if (ok) setCurrentUser(data);
+  return { ok, error: ok ? null : data.error };
 };
 
 export function HomeCard(props){

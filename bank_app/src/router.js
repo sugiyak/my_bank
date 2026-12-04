@@ -12,32 +12,29 @@ import Logout from './logout';
 //importing functional modules
 import { Routes, Route, HashRouter } from "react-router-dom";
 import { useState, useEffect } from 'react';
-import { accessTokenContext, userContext, findUser } from './context';
+import { userContext, findUser } from './context';
 import { auth } from './firebaseConfig';
 
 
 function Router() {
   //setting global variable for all route
   const [currentUser, setCurrentUser] = useState(null);
-  const [accessToken, setAccessToken] = useState(null);
 
   useEffect(()=>{
-    //login after refresh
-    auth.onAuthStateChanged(user=>{
-      if(user && (currentUser === null)){
-        user.getIdToken()
-        .then(token =>findUser(token, user.email))
-        .then(user =>setCurrentUser(user))
-      }});
-
-      //login after refresh
-    auth.onAuthStateChanged(user=>{if(user){user.getIdToken()
-        .then(token =>setAccessToken(token))}});
-  }, [currentUser])
-  
+    //restore the session after refresh / react to login and logout
+    const unsubscribe = auth.onAuthStateChanged(async user=>{
+      if (!user) {
+        setCurrentUser(null);
+        return;
+      }
+      const account = await findUser(user.email);
+      //right after sign-up the account may not exist yet; create_account.js sets it in that case
+      if (account) setCurrentUser(account);
+    });
+    return unsubscribe;
+  }, [])
 
   return (
-    <accessTokenContext.Provider value={[accessToken, setAccessToken]}>
     <userContext.Provider value={[currentUser, setCurrentUser]}>
       <HashRouter>
         <NavBar/>
@@ -53,7 +50,6 @@ function Router() {
         </Routes>
       </HashRouter>
     </userContext.Provider>
-    </accessTokenContext.Provider>
   );
 }
 

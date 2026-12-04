@@ -21,7 +21,6 @@ export default function AccountInfo(){
                              <tr>
                                 <th scope="col">Name</th>
                                 <th scope="col">Email</th>
-                                <th scope="col">Password</th>
                                 <th scope="col">Balance</th>
                              </tr>
                          </thead>
@@ -29,7 +28,6 @@ export default function AccountInfo(){
                             <tr>
                                 <td>{currentUser.name}</td>
                                 <td>{currentUser.email}</td>
-                                <td type="password">{currentUser.password}</td>
                                 <td>{addComma(currentUser.balance)}</td>
                             </tr>
                          </tbody>
