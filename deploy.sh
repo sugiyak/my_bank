@@ -4,6 +4,7 @@
 # Needs: AWS CLI + AWS SAM CLI signed in to your account, Node.js 20+,
 #        and a .env.deploy file next to this script (see .env.deploy.example).
 set -euo pipefail
+export SAM_CLI_TELEMETRY=0
 cd "$(dirname "$0")"
 
 if [ ! -f .env.deploy ]; then
