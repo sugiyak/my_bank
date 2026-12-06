@@ -70,7 +70,7 @@ cd bank_app_api && npm test
 
 1. Install the [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html) and the [AWS SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html), and sign in (`aws configure sso` or `aws login`).
 2. Run `./deploy.sh`. It creates the user pool, the DynamoDB table, the API and the website, and prints the website URL.
-   To use a region other than `us-east-1`, copy `.env.deploy.example` to `.env.deploy` and edit it first.
+   It deploys to `us-west-2` (Oregon). To use another region, copy `.env.deploy.example` to `.env.deploy` and edit it first.
 
 New sign-ups are confirmed automatically (a small Cognito pre-sign-up Lambda), so the demo needs no email codes.
 

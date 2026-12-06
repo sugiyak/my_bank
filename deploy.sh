@@ -10,7 +10,7 @@ cd "$(dirname "$0")"
 
 if [ -f .env.deploy ]; then set -a; source .env.deploy; set +a; fi
 STACK="${STACK_NAME:-mybank}"
-REGION="${AWS_REGION:-us-east-1}"
+REGION="${AWS_REGION:-us-west-2}"
 
 echo "==> Deploying the backend (stack: $STACK, region: $REGION)"
 sam build
