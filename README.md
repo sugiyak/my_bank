@@ -1,5 +1,7 @@
 # MyBank
 
+**[Try it live](https://dbsdxg89ch67x.cloudfront.net)**
+
 MyBank is a mock bank app: a three-layer app with a React frontend, a REST API and a database, running serverless on AWS.
 It started as a MERN-stack capstone project for MIT's professional certificate in full-stack development, and was later rebuilt on serverless AWS: Cognito, Lambda, DynamoDB, S3 and CloudFront.
 
