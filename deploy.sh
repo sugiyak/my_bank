@@ -37,16 +37,16 @@ echo "==> Building the frontend"
 (
   cd bank_app
   npm ci --no-audit --no-fund
-  REACT_APP_API_URL="$API_URL" \
-  REACT_APP_USER_POOL_ID="$USER_POOL_ID" \
-  REACT_APP_USER_POOL_CLIENT_ID="$USER_POOL_CLIENT_ID" \
+  VITE_API_URL="$API_URL" \
+  VITE_USER_POOL_ID="$USER_POOL_ID" \
+  VITE_USER_POOL_CLIENT_ID="$USER_POOL_CLIENT_ID" \
   npm run build
 )
 
 echo "==> Uploading the frontend to s3://$BUCKET"
-aws s3 sync bank_app/build "s3://$BUCKET" --delete --region "$REGION" \
+aws s3 sync bank_app/dist "s3://$BUCKET" --delete --region "$REGION" \
   --cache-control "public,max-age=31536000,immutable" --exclude index.html
-aws s3 cp bank_app/build/index.html "s3://$BUCKET/index.html" --region "$REGION" \
+aws s3 cp bank_app/dist/index.html "s3://$BUCKET/index.html" --region "$REGION" \
   --cache-control "no-cache"
 aws cloudfront create-invalidation --distribution-id "$DISTRIBUTION" --paths "/index.html" >/dev/null
 

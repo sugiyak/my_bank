@@ -23,7 +23,7 @@ Browser ── CloudFront ── S3 (React build)
    Cognito ID token on every request, verified by the API
 ```
 
-* `bank_app/`: React frontend (Create React App, React Bootstrap)
+* `bank_app/`: React frontend (Vite, React Bootstrap)
 * `bank_app_api/`: Express API, run on AWS Lambda through `serverless-http`
 * `template.yaml`: AWS SAM template for the whole stack (user pool, table, API, website)
 * `deploy.sh`: builds and deploys everything
@@ -56,7 +56,7 @@ Deploy once first, then use the stack outputs. API (needs `bank_app_api/.env` wi
 cd bank_app_api && npm install && npm start
 ```
 
-Frontend (needs `bank_app/.env` with `REACT_APP_USER_POOL_ID`, `REACT_APP_USER_POOL_CLIENT_ID` and `REACT_APP_API_URL=http://localhost:8000`):
+Frontend (needs `bank_app/.env` with `VITE_USER_POOL_ID`, `VITE_USER_POOL_CLIENT_ID` and `VITE_API_URL=http://localhost:8000`):
 
 ```bash
 cd bank_app && npm install && npm run dev
